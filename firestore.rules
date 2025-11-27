@@ -1,0 +1,71 @@
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    //-------------------------------------------------------------------------
+    // Helper Functions
+    //-------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+    
+    function isAdmin() {
+      return isSignedIn() && exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
+    }
+
+    //-------------------------------------------------------------------------
+    // User Data Rules (Now more permissive for development)
+    //-------------------------------------------------------------------------
+    match /users/{userId}/{document=**} {
+      // Any authenticated user can read/write to any user's data.
+      // This is NOT secure for production but useful for development.
+      allow read, write: if isSignedIn();
+    }
+
+    //-------------------------------------------------------------------------
+    // User Interactions Rules
+    //-------------------------------------------------------------------------
+    match /user_interactions/{interactionId} {
+      // Any authenticated user can create, read, and list interactions.
+      allow read, list, create: if isSignedIn();
+      allow update, delete: if false; // Disallow updates/deletes for data integrity
+    }
+    
+    //-------------------------------------------------------------------------
+    // Public Product Catalog Rules
+    //-------------------------------------------------------------------------
+    match /products/{productId} {
+      // Products are public to read.
+      allow get, list: if true;
+      // Only admins can modify the product catalog.
+      allow create, update, delete: if isAdmin();
+    }
+    
+    //-------------------------------------------------------------------------
+    // Real-time Presence Rules
+    //-------------------------------------------------------------------------
+    match /presence/{userId} {
+        // A user can write to their own presence document.
+        allow write: if isOwner(userId);
+        // Any authenticated user (specifically admins for the dashboard) can read/list presence.
+        allow read, list: if isSignedIn();
+    }
+    
+    //-------------------------------------------------------------------------
+    // Admin-Only Rules (These remain secure)
+    //-------------------------------------------------------------------------
+    match /admin/{docId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /roles_admin/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list, create, update, delete: if isAdmin();
+    }
+  }
+}

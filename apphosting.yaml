@@ -1,0 +1,17 @@
+# Settings to manage and configure a Firebase App Hosting backend.
+# https://firebase.google.com/docs/app-hosting/configure
+
+runConfig:
+  # Automatically scale instances based on demand.
+  minInstances: 1
+  maxInstances: 10
+
+# Budget for your App Hosting backend.
+# https://firebase.google.com/docs/app-hosting/pricing
+#
+# budget:
+#   cpu: 2
+#   memoryMiB: 4096
+#
+# ingressControls:
+#  allowInternalAndGclb: true

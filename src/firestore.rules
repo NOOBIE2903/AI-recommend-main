@@ -1,0 +1,91 @@
+
+/**
+ * This ruleset enforces a security model with three distinct access patterns:
+ * 1. User-Owned Data: Strict ownership for user-specific information.
+ * 2. Public Data with Admin Writes: A public catalog editable only by administrators.
+ * 3. Role-Based Access Control: Privileged access for administrators managed via a dedicated roles collection.
+ *
+ * This version is relaxed for development. Any signed-in user can read/write most data.
+ */
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    //-------------------------------------------------------------------------
+    // Helper Functions
+    //-------------------------------------------------------------------------
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+    
+    function isAdmin() {
+      return isSignedIn() && exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
+    }
+
+    //-------------------------------------------------------------------------
+    // User Data Rules (Now more permissive for development)
+    //-------------------------------------------------------------------------
+    match /users/{userId}/{document=**} {
+      // Any authenticated user can read/write to any user's data.
+      // This is NOT secure for production but useful for development.
+      allow read, write: if isSignedIn();
+    }
+
+    //-------------------------------------------------------------------------
+    // User Interactions Rules
+    //-------------------------------------------------------------------------
+    match /user_interactions/{interactionId} {
+      // Any authenticated user can create, read, and list interactions.
+      allow write: if isSignedIn();
+      allow read: if isSignedIn();
+    }
+    
+    //-------------------------------------------------------------------------
+    // Analytics Events Rules
+    //-------------------------------------------------------------------------
+    match /analytics_events/{eventId} {
+      // Admins can read events, any signed-in user can create them.
+      allow read: if isAdmin();
+      allow create: if isSignedIn();
+      // No one can update or delete events to ensure data integrity.
+      allow update, delete: if false;
+    }
+    
+    //-------------------------------------------------------------------------
+    // Public Product Catalog Rules
+    //-------------------------------------------------------------------------
+    match /products/{productId} {
+      // Products are public to read.
+      allow get, list: if true;
+      // Only admins can modify the product catalog.
+      allow create, update, delete: if isAdmin();
+    }
+    
+    //-------------------------------------------------------------------------
+    // Real-time Presence Rules
+    //-------------------------------------------------------------------------
+    match /presence/{userId} {
+        // A user can write to their own presence document.
+        allow write: if isOwner(userId);
+        // Any authenticated user (specifically admins for the dashboard) can read/list presence.
+        allow read, list: if isAdmin();
+    }
+    
+    //-------------------------------------------------------------------------
+    // Admin-Only Rules (These remain secure)
+    //-------------------------------------------------------------------------
+    match /admin/{docId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /roles_admin/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list, create, update, delete: if isAdmin();
+    }
+  }
+}
